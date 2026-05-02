@@ -9,6 +9,7 @@ export const MAX_WAVES = 10;
 export const BUFF_DURATION = 5000;
 export const PLAYER_MAX_HEALTH = 4;
 export const WEAPON_DROP_CHANCE = 0.14;
+export const POWER_DROP_CHANCE = 0.14;
 export const BARRIER_HP = 7;
 export const ENEMY_TOWER_HP = 9;
 export const ENEMY_TOWER_FIRE_RATE = 1400;

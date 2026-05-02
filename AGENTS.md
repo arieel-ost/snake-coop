@@ -23,3 +23,5 @@
 - `teamScore` is score/highscore only and must not advance waves by itself.
 - "Neuer Wellen-Rekord" must be based on `wave > stored waveRecord`, never on whether UI text contains the word `Rekord`.
 - Fruit spawn pressure should scale up with the selected player count.
+- Strong enemy and tower kills can drop either weapon pickups or temporary power pickups.
+- After each cleared wave, surviving snakes compress their tail into a reinforced block instead of only growing longer.

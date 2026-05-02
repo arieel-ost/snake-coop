@@ -62,6 +62,7 @@ export interface WeaponInstance {
 
 export interface Segment extends Vec2 {
   weapon: WeaponInstance | null;
+  armor?: number;
 }
 
 export interface PlayerColor {
@@ -73,6 +74,8 @@ export interface PlayerColor {
 export interface Buff {
   expires: number;
   desc: string;
+  stacks?: number;
+  multiplier?: number;
 }
 
 export interface Player {
@@ -104,6 +107,14 @@ export interface Bomb extends Vec2 {
 
 export interface WeaponPickup extends Vec2 {
   weapon: WeaponType;
+  age: number;
+  maxAge: number;
+}
+
+export type PowerPickupType = 'shield' | 'fireSpeed';
+
+export interface PowerPickup extends Vec2 {
+  type: PowerPickupType;
   age: number;
   maxAge: number;
 }
@@ -177,6 +188,7 @@ export interface GameState {
   barriers: Barrier[];
   enemyTowers: EnemyTower[];
   weaponPickups: WeaponPickup[];
+  powerPickups: PowerPickup[];
   enemies: Enemy[];
   projectiles: Projectile[];
   particles: Particle[];

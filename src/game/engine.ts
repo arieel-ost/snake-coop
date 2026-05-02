@@ -1,9 +1,9 @@
 import type {
-  GameState, Player, Enemy, EnemyType, Segment, Projectile, WeaponType, Barrier, EnemyTower,
+  GameState, Player, Enemy, EnemyType, Segment, Projectile, WeaponType, Barrier, EnemyTower, PowerPickupType,
 } from './types';
 import {
   CELL, COLS, ROWS, BASE_SPEED, MAX_WAVES, BUFF_DURATION,
-  CANVAS_SIZE, WEAPONS, ENEMY_TYPES, PLAYER_MAX_HEALTH, WEAPON_DROP_CHANCE, BARRIER_HP,
+  CANVAS_SIZE, WEAPONS, ENEMY_TYPES, PLAYER_MAX_HEALTH, POWER_DROP_CHANCE, BARRIER_HP,
   ENEMY_TOWER_HP, ENEMY_TOWER_FIRE_RATE, ENEMY_TOWER_LIMIT, EVIL_UNICORN_BOSS,
 } from './constants';
 import { randomFreeCell, pickFruit, dist, cellCenter, isCellOccupied } from './helpers';
@@ -14,14 +14,14 @@ import * as audio from './audio';
 // ============================================================
 
 function spawnFood(state: GameState) {
-  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups);
+  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
   const fruit = pickFruit();
   const isBonus = fruit.effect === 'bonus';
   state.foods.push({ ...pos, fruit, age: 0, maxAge: isBonus ? 80 : 999 });
 }
 
 function spawnBomb(state: GameState) {
-  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups);
+  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
   state.bombs.push({ ...pos, age: 0, maxAge: 60 + Math.random() * 80 });
 }
 
@@ -57,23 +57,38 @@ function spawnWeaponPickup(state: GameState, weapon: WeaponType, x?: number, y?:
         x: Math.max(0, Math.min(COLS - 1, Math.floor(x / CELL))),
         y: Math.max(0, Math.min(ROWS - 1, Math.floor(y / CELL))),
       }
-    : randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups);
+    : randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
 
-  if (isCellOccupied(pos.x, pos.y, state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups)) {
-    pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups);
+  if (isCellOccupied(pos.x, pos.y, state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups)) {
+    pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
   }
 
   state.weaponPickups.push({ ...pos, weapon, age: 0, maxAge: 450 });
 }
 
+function spawnPowerPickup(state: GameState, type: PowerPickupType, x?: number, y?: number) {
+  let pos = x !== undefined && y !== undefined
+    ? {
+        x: Math.max(0, Math.min(COLS - 1, Math.floor(x / CELL))),
+        y: Math.max(0, Math.min(ROWS - 1, Math.floor(y / CELL))),
+      }
+    : randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
+
+  if (isCellOccupied(pos.x, pos.y, state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups)) {
+    pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
+  }
+
+  state.powerPickups.push({ ...pos, type, age: 0, maxAge: 450 });
+}
+
 function spawnBarrier(state: GameState) {
-  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups);
+  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
   const hp = BARRIER_HP + Math.floor(state.wave * 1.5);
   state.barriers.push({ ...pos, hp, maxHp: hp, flashTimer: 0 });
 }
 
 function spawnEnemyTower(state: GameState) {
-  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups);
+  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
   const hp = ENEMY_TOWER_HP + Math.floor(state.wave * 1.8);
   state.enemyTowers.push({
     ...pos,
@@ -120,6 +135,49 @@ function getFoodCap(state: GameState) {
   return Math.min(2 + Math.floor(state.wave / 5) + Math.max(0, state.players.length - 1), 6);
 }
 
+function getFireSpeedMultiplier(player: Player) {
+  return player.buffs.fireSpeed?.multiplier || 1;
+}
+
+function maybeDropLoot(state: GameState, x: number, y: number, hard: boolean, tower: boolean) {
+  if (!hard && !tower) return;
+  const dropChance = tower ? 0.35 : POWER_DROP_CHANCE + (hard ? 0.08 : 0);
+  if (Math.random() >= dropChance) return;
+
+  const wantsPower = Math.random() < 0.45 || tower;
+  if (wantsPower) {
+    spawnPowerPickup(state, Math.random() < 0.5 ? 'shield' : 'fireSpeed', x, y);
+  } else {
+    spawnWeaponPickup(state, pickWeaponForWave(state.wave), x, y);
+  }
+}
+
+function collectPowerPickup(state: GameState, player: Player, x: number, y: number) {
+  const pi = state.powerPickups.findIndex(p => p.x === x && p.y === y);
+  if (pi === -1) return;
+
+  const pickup = state.powerPickups[pi];
+  const now = Date.now();
+  if (pickup.type === 'shield') {
+    audio.buffSound();
+    player.buffs.shield = { expires: now + BUFF_DURATION, desc: 'Schild', stacks: 3 };
+    spawnDmgNumber(state, x * CELL + CELL / 2, y * CELL - 5, '+Shield', '#66ccff');
+  } else {
+    audio.buffSound();
+    player.buffs.fireSpeed = { expires: now + BUFF_DURATION, desc: 'Schnellere Schuesse', multiplier: 1.7 };
+    spawnDmgNumber(state, x * CELL + CELL / 2, y * CELL - 5, '+Fire', '#ffcc44');
+  }
+  state.powerPickups.splice(pi, 1);
+}
+
+function compressPlayerForNextWave(player: Player) {
+  if (player.snake.length <= 3) return;
+  player.snake.pop();
+  const tail = player.snake[player.snake.length - 1];
+  tail.armor = Math.min(3, (tail.armor || 1) + 1);
+  compactWeaponsFromHead(player);
+}
+
 // ============================================================
 // PARTICLES
 // ============================================================
@@ -164,7 +222,7 @@ export function createPlayer(startX: number, startY: number, dirX: number, dirY:
 }
 
 function respawnPlayer(state: GameState, player: Player) {
-  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups);
+  const pos = randomFreeCell(state.players, state.foods, state.bombs, state.barriers, state.enemyTowers, state.weaponPickups, state.powerPickups);
   player.snake = [];
   for (let i = 0; i < 5; i++) {
     player.snake.push({ x: pos.x - i, y: pos.y, weapon: null });
@@ -239,6 +297,14 @@ function tryCollectWeaponPickup(state: GameState, player: Player, x: number, y: 
 
 function damageSnake(state: GameState, player: Player, amount: number) {
   for (let i = 0; i < amount; i++) {
+    if (player.buffs.shield && player.buffs.shield.expires > Date.now()) {
+      player.buffs.shield.stacks = (player.buffs.shield.stacks || 0) - 1;
+      spawnDmgNumber(state, player.snake[0].x * CELL + CELL / 2, player.snake[0].y * CELL - 8, 'Schild', '#66ccff');
+      spawnParticles(state, player.snake[0].x * CELL + CELL / 2, player.snake[0].y * CELL + CELL / 2, '#66ccff', 5);
+      if ((player.buffs.shield.stacks || 0) <= 0) delete player.buffs.shield;
+      audio.hitSound();
+      continue;
+    }
     player.health--;
     if (player.health > 0) continue;
 
@@ -249,6 +315,13 @@ function damageSnake(state: GameState, player: Player, amount: number) {
     }
 
     const removed = player.snake.pop()!;
+    if ((removed.armor || 1) > 1) {
+      removed.armor = (removed.armor || 1) - 1;
+      player.health = player.maxHealth;
+      spawnDmgNumber(state, removed.x * CELL + CELL / 2, removed.y * CELL - 8, 'Hart', '#d06bff');
+      audio.hitSound();
+      continue;
+    }
     const { px, py } = cellCenter(removed.x, removed.y);
     spawnParticles(state, px, py, removed.weapon?.type.color || player.color.glow, removed.weapon ? 7 : 4);
     spawnDmgNumber(state, px, py - 8, '-Block', player.color.glow);
@@ -281,9 +354,7 @@ function damageEnemyTower(state: GameState, tower: EnemyTower, amount: number, c
     state.waveTargetsDestroyed++;
     spawnParticles(state, px, py, '#ff4466', 12);
     spawnDmgNumber(state, px, py - 25, '+2', '#ffff44');
-    if (Math.random() < WEAPON_DROP_CHANCE * 0.8) {
-      spawnWeaponPickup(state, pickWeaponForWave(state.wave), px, py);
-    }
+    maybeDropLoot(state, px, py, true, true);
     const idx = state.enemyTowers.indexOf(tower);
     if (idx !== -1) state.enemyTowers.splice(idx, 1);
   }
@@ -341,9 +412,7 @@ function killEnemy(state: GameState, e: Enemy) {
   }
 
   // Weapon pickup drop. Players must collect it and have empty body cells.
-  if (Math.random() < WEAPON_DROP_CHANCE) {
-    spawnWeaponPickup(state, pickWeaponForWave(state.wave), e.x, e.y);
-  }
+  maybeDropLoot(state, e.x, e.y, e.type.score >= 3 || e.type.hp >= 8 || !!e.type.shoots || !!e.type.explodes || !!e.type.splits, false);
 
   const idx = state.enemies.indexOf(e);
   if (idx !== -1) state.enemies.splice(idx, 1);
@@ -360,6 +429,7 @@ function startWave(state: GameState) {
   state.foods = [];
   state.barriers = [];
   state.enemyTowers = [];
+  state.powerPickups = [];
   state.projectiles = [];
   const foodCount = Math.min(1 + Math.floor(state.wave / 4) + Math.max(0, state.players.length - 1), 5);
   for (let i = 0; i < foodCount; i++) spawnFood(state);
@@ -416,7 +486,7 @@ export function createInitialState(playerCount = 3): GameState {
 
   const state: GameState = {
     players,
-    foods: [], bombs: [], barriers: [], enemyTowers: [], weaponPickups: [], enemies: [], projectiles: [], particles: [],
+    foods: [], bombs: [], barriers: [], enemyTowers: [], weaponPickups: [], powerPickups: [], enemies: [], projectiles: [], particles: [],
     teamScore: 0, wave: 1, running: true,
     speed: BASE_SPEED,
     highscore: parseInt(localStorage.getItem('coopHighscore') || '0'),
@@ -557,6 +627,7 @@ export function snakeTick(state: GameState): 'gameover' | 'victory' | null {
       }
     } else {
       tryCollectWeaponPickup(state, p, head.x, head.y);
+      collectPowerPickup(state, p, head.x, head.y);
       if ((p.pendingGrowth || 0) > 0) {
         p.pendingGrowth--;
       } else {
@@ -575,7 +646,11 @@ export function snakeTick(state: GameState): 'gameover' | 'victory' | null {
     if (hx < 0) hx = COLS - 1; if (hx >= COLS) hx = 0;
     if (hy < 0) hy = ROWS - 1; if (hy >= ROWS) hy = 0;
     if (p.snake.some(s => s.x === hx && s.y === hy)) return;
-    if (state.bombs.some(b => b.x === hx && b.y === hy)) return;
+    if (state.bombs.some(b => b.x === hx && b.y === hy)) {
+      p.alive = false;
+      audio.dieSound();
+      return;
+    }
     const barrier = state.barriers.find(b => b.x === hx && b.y === hy);
     if (barrier) {
       damageSnake(state, p, 1);
@@ -600,6 +675,7 @@ export function snakeTick(state: GameState): 'gameover' | 'victory' | null {
       state.foods.splice(fi, 1);
     } else {
       tryCollectWeaponPickup(state, p, hx, hy);
+      collectPowerPickup(state, p, hx, hy);
       if ((p.pendingGrowth || 0) > 0) {
         p.pendingGrowth--;
       } else {
@@ -615,6 +691,8 @@ export function snakeTick(state: GameState): 'gameover' | 'victory' | null {
   state.foods = state.foods.filter(f => f.age < f.maxAge);
   state.weaponPickups.forEach(w => w.age++);
   state.weaponPickups = state.weaponPickups.filter(w => w.age < w.maxAge);
+  state.powerPickups.forEach(p => p.age++);
+  state.powerPickups = state.powerPickups.filter(p => p.age < p.maxAge);
   state.barriers.forEach(b => { b.flashTimer = Math.max(0, b.flashTimer - state.speed); });
   state.enemyTowers.forEach(t => { t.flashTimer = Math.max(0, t.flashTimer - state.speed); });
   state.bombs.forEach(b => { b.age++; if (b.age % 15 === 0) audio.bombTickSound(); });
@@ -629,6 +707,9 @@ export function snakeTick(state: GameState): 'gameover' | 'victory' | null {
       audio.winSound();
       return 'victory';
     }
+    state.players.forEach(p => {
+      if (p.alive) compressPlayerForNextWave(p);
+    });
     state.players.forEach(p => { if (!p.alive) respawnPlayer(state, p); });
     startWave(state);
   }
@@ -873,7 +954,8 @@ export function smoothUpdate(state: GameState, dt: number) {
     p.snake.forEach(seg => {
       if (!seg.weapon || !seg.weapon.main) return;
       const w = seg.weapon;
-      w.cooldown -= dt;
+      const fireBoost = getFireSpeedMultiplier(p);
+      w.cooldown -= dt * fireBoost;
       if (w.cooldown > 0) return;
 
       const { px: sx, py: sy } = cellCenter(seg.x, seg.y);
@@ -882,7 +964,7 @@ export function smoothUpdate(state: GameState, dt: number) {
       if (target) {
         const a = Math.atan2(target.y - sy, target.x - sx);
         w.angle = a;
-        w.cooldown = w.type.rateMs;
+        w.cooldown = w.type.rateMs / fireBoost;
 
         const makeProj = (angle: number): Projectile => ({
           x: sx, y: sy,

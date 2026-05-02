@@ -24,6 +24,7 @@
 - Only selected players spawn, receive controls, count in the HUD, and count for game over.
 - If exactly one player is selected, that snake uses WASD instead of arrow keys.
 - More selected players increase fruit spawns.
+- More selected players also slightly increase the amount of food on the field.
 - Each snake starts with 5 segments, 4 health, and 1 Erbse (pea shooter) weapon on segment 1.
 - Enemy damage reduces health first. At 0 health the snake loses one tail block and health refills. If only the head is left, the player dies.
 - Death = all tail blocks lost. Dead players respawn at next wave with 5 segments + Erbse.
@@ -71,6 +72,8 @@ Enemies spawn from screen edges in waves. They chase the nearest snake.
 - The wave finishes only after the queued enemies and static enemy towers have all spawned and been destroyed.
 - After wave 3, wave 4 starts with the Nacht-Einhorn boss: a black/purple evil unicorn with red eyes.
 - During the boss wave, no extra enemy towers spawn.
+- Strong enemy kills and tower kills can sometimes drop weapon pickups or a temporary power pickup.
+- Power pickups grant either a temporary shield or a temporary fire-speed boost.
 - Contact with a snake deals 1 damage (removes 1 tail segment).
 - Weapon pickup drop chance: low flat chance per kill, no guaranteed drops.
 
@@ -115,6 +118,7 @@ Enemies spawn from screen edges in waves. They chase the nearest snake.
 - Speed increases each wave: `max(75, 150 - (wave-1) * 8)` ms per tick.
 - Enemy count per wave: `8 + wave * 4`, plus a finite static tower budget.
 - Wave 4 adds the Nacht-Einhorn boss as an extra required target.
+- After each cleared wave, surviving snakes compress their tail into a stronger block that is harder to break.
 - Higher waves unlock harder enemy types and better weapon drops.
 - Completing all 10 waves = victory.
 - The displayed "Neuer Wellen-Rekord" appears only when the player reaches a higher wave than the stored best wave.

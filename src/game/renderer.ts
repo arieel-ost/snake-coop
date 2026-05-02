@@ -1,4 +1,4 @@
-import type { GameState, Player, Enemy, Food, WeaponPickup, Barrier, EnemyTower } from './types';
+import type { GameState, Player, Enemy, Food, WeaponPickup, PowerPickup, Barrier, EnemyTower } from './types';
 import { CELL, COLS, ROWS, CANVAS_SIZE } from './constants';
 import { cellCenter, dist } from './helpers';
 
@@ -145,6 +145,46 @@ function drawWeaponPickup(ctx: CanvasRenderingContext2D, pickup: WeaponPickup) {
   ctx.restore();
 }
 
+function drawPowerPickup(ctx: CanvasRenderingContext2D, pickup: PowerPickup) {
+  const { px: cx, py: cy } = cellCenter(pickup.x, pickup.y);
+  const pulse = 0.9 + 0.1 * Math.sin(Date.now() / 120 + pickup.y);
+  const r = CELL * 0.34 * pulse;
+
+  ctx.save();
+  ctx.shadowColor = pickup.type === 'shield' ? '#66ccff' : '#ffcc44';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = 'rgba(12, 12, 42, 0.9)';
+  ctx.strokeStyle = pickup.type === 'shield' ? '#66ccff' : '#ffcc44';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (pickup.type === 'shield') {
+    ctx.moveTo(cx, cy - r * 1.1);
+    ctx.lineTo(cx + r * 0.95, cy - r * 0.4);
+    ctx.lineTo(cx + r * 0.65, cy + r * 0.95);
+    ctx.lineTo(cx, cy + r * 1.2);
+    ctx.lineTo(cx - r * 0.65, cy + r * 0.95);
+    ctx.lineTo(cx - r * 0.95, cy - r * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#66ccff';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1, r * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.moveTo(cx, cy - r * 1.1);
+    ctx.lineTo(cx + r * 0.25, cy - r * 0.25);
+    ctx.lineTo(cx - r * 0.05, cy - r * 0.25);
+    ctx.lineTo(cx + r * 0.35, cy + r * 1.0);
+    ctx.lineTo(cx - r * 0.45, cy + r * 0.05);
+    ctx.lineTo(cx - r * 0.1, cy + r * 0.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawBarrier(ctx: CanvasRenderingContext2D, barrier: Barrier) {
   const x = barrier.x * CELL;
   const y = barrier.y * CELL;
@@ -256,6 +296,15 @@ function drawSnake(ctx: CanvasRenderingContext2D, player: Player) {
     const pad = i === 0 ? 1 : 2;
     const radius = i === 0 ? 8 : 5;
     roundRect(ctx, seg.x * CELL + pad, seg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2, radius);
+    if ((seg.armor || 1) > 1) {
+      ctx.strokeStyle = 'rgba(210, 108, 255, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(seg.x * CELL + pad + 1, seg.y * CELL + pad + 1, CELL - (pad + 1) * 2, CELL - (pad + 1) * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath();
+      ctx.arc(seg.x * CELL + CELL / 2, seg.y * CELL + CELL / 2, 3 + (seg.armor || 1), 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (seg.weapon && alive) {
       const w = seg.weapon;
@@ -713,6 +762,9 @@ export function draw(ctx: CanvasRenderingContext2D, state: GameState) {
 
   // Weapon pickups
   state.weaponPickups.forEach(w => drawWeaponPickup(ctx, w));
+
+  // Power pickups
+  state.powerPickups.forEach(p => drawPowerPickup(ctx, p));
 
   // Enemies
   state.enemies.forEach(e => drawEnemy(ctx, e, state.players));
